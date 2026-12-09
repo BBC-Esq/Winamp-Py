@@ -518,6 +518,29 @@ class FullscreenWindow(QWidget):
         self.volume_osd_timer.timeout.connect(self._fade_out_volume_osd)
         self.volume_osd_showing = False
 
+        QApplication.instance().applicationStateChanged.connect(self._on_application_state_changed)
+
+    def showFullScreen(self):
+        area = self.screen().geometry()
+        others = [screen.geometry() for screen in QApplication.screens() if screen is not self.screen()]
+        for covering in (area.adjusted(0, 0, 0, 1), area.adjusted(0, -1, 0, 0), area.adjusted(0, 0, 1, 0), area.adjusted(-1, 0, 0, 0)):
+            if not any(covering.intersects(other) for other in others):
+                break
+        self.setGeometry(covering)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self._keep_on_top(QApplication.applicationState() == Qt.ApplicationState.ApplicationActive)
+
+    def _on_application_state_changed(self, state):
+        self._keep_on_top(state == Qt.ApplicationState.ApplicationActive)
+
+    def _keep_on_top(self, on_top):
+        if sys.platform != "win32" or not self.isVisible():
+            return
+        insert_after = ctypes.c_void_p(-1 if on_top else -2)
+        ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(int(self.winId())), insert_after, 0, 0, 0, 0, 0x0013)
+
     def _on_playlist_double_click(self, item):
         row = self.playlist_mirror.row(item)
         self.track_double_clicked.emit(row)
